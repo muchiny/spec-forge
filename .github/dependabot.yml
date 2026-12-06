@@ -1,29 +1,85 @@
 version: 2
 
+# Chaque entrée attend 7 jours après une publication avant de la proposer
+# (cooldown) ; les mises à jour de sécurité ne sont pas retardées. Les montées
+# mineures et correctives arrivent dans une seule PR par entrée, les majeures
+# une par une.
+#
+# Les crates tauri et les paquets npm @tauri-apps/* sortent ensemble et le CLI
+# Tauri refuse des versions majeure/mineure différentes : relire et fusionner
+# ensemble les PR du groupe `tauri` de /src-tauri et de /ui. Ce groupe est
+# listé en premier pour qu'une dépendance y tombe, et non dans le groupe général.
 updates:
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     commit-message:
       prefix: "deps"
+    groups:
+      cargo-minor-patch:
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: cargo
     directory: /fuzz
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 3
     commit-message:
       prefix: "deps(fuzz)"
+    groups:
+      fuzz-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(tauri)"
+    groups:
+      tauri:
+        patterns: ["tauri*"]
+      tauri-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: npm
+    directory: /ui
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(ui)"
+    groups:
+      tauri:
+        patterns: ["@tauri-apps/*"]
+      ui-minor-patch:
+        update-types: ["minor", "patch"]
 
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     commit-message:
       prefix: "ci"
+    groups:
+      github-actions:
+        patterns: ["*"]
