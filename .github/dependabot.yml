@@ -52,6 +52,7 @@ updates:
       tauri:
         patterns: ["tauri*"]
       tauri-minor-patch:
+        exclude-patterns: ["tauri*"]
         update-types: ["minor", "patch"]
 
   - package-ecosystem: npm
@@ -67,7 +68,18 @@ updates:
     groups:
       tauri:
         patterns: ["@tauri-apps/*"]
+      vitest:
+        patterns: ["vitest", "@vitest/*", "@testing-library/jest-dom"]
+      i18next:
+        patterns: ["i18next", "react-i18next"]
       ui-minor-patch:
+        exclude-patterns:
+          - "@tauri-apps/*"
+          - "vitest"
+          - "@vitest/*"
+          - "@testing-library/jest-dom"
+          - "i18next"
+          - "react-i18next"
         update-types: ["minor", "patch"]
 
   - package-ecosystem: github-actions
@@ -83,3 +95,4 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
