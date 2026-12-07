@@ -56,9 +56,9 @@ console = "0.16"
 
 
 # Document parsing (PDF, DOCX)
-pdf-extract = "0.10"
-zip = "2"
-quick-xml = "0.39"
+pdf-extract = "0.12"
+zip = "9"
+quick-xml = "0.42"
 
 [dev-dependencies]
 tokio-test = "0.4"
