@@ -9,3 +9,9 @@ ui/dist/
 src-tauri/target/
 node_modules/
 ui/tsconfig.tsbuildinfo
+
+# SonarQube & coverage
+.scannerwork/
+cobertura.xml
+clippy-report.json
+ui/coverage/
