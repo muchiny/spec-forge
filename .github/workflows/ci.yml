@@ -59,6 +59,14 @@ jobs:
         working-directory: ui
         run: npx tsc --noEmit
 
+      - name: Lint (ESLint)
+        working-directory: ui
+        run: npm run lint
+
+      - name: Tests unitaires (Vitest)
+        working-directory: ui
+        run: npm test
+
       - name: Build production
         working-directory: ui
         run: npx vite build
