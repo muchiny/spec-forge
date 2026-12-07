@@ -6,9 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -17,20 +20,24 @@ jobs:
   check:
     name: Format & Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
-
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Vérifier le formatage
         run: cargo fmt --check
 
       - name: Clippy (lib + CLI)
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Installer les dépendances système (Tauri)
         run: |
@@ -38,67 +45,125 @@ jobs:
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libglib2.0-dev
 
       - name: Clippy (Tauri)
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: src-tauri
+
+  clippy-report:
+    name: Clippy report (SonarQube)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]')
+    env:
+      RUSTFLAGS: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Clippy report (JSON)
+        run: cargo clippy --locked --lib --bins --message-format=json > clippy-report.json
+
+      - name: Upload Clippy report for SonarQube
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clippy-report
+          path: clippy-report.json
+          if-no-files-found: error
+          retention-days: 1
 
   frontend:
     name: Frontend (TypeScript + Build)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
-
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 22
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
 
       - name: Installer les dependances
         working-directory: ui
-        run: npm ci
+        run: npm ci --ignore-scripts
+
+      - name: Lint
+        working-directory: ui
+        run: npm run lint
 
       - name: Verification TypeScript
         working-directory: ui
         run: npx tsc --noEmit
 
-      - name: Lint (ESLint)
+      - name: Tests et couverture
         working-directory: ui
-        run: npm run lint
-
-      - name: Tests unitaires (Vitest)
-        working-directory: ui
-        run: npm test
+        run: npx vitest run --coverage
 
       - name: Build production
         working-directory: ui
         run: npx vite build
 
+      - name: Upload frontend coverage for SonarQube
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-coverage
+          path: ui/coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 1
+
   test:
     name: Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     needs: check
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Tests unitaires et intégration
-        run: cargo test --all-targets
+        run: cargo test --locked --all-targets
 
   coverage:
     name: Couverture
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: check
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Installer cargo-tarpaulin
         run: cargo install cargo-tarpaulin --locked
@@ -107,29 +172,91 @@ jobs:
         run: cargo tarpaulin --out xml --skip-clean --timeout 300
 
       - name: Upload rapport de couverture
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: coverage-report
+          name: coverage-cobertura
           path: cobertura.xml
+          if-no-files-found: error
+          retention-days: 1
 
       - name: Upload vers Codecov
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: codecov/codecov-action@v6
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6
         with:
           files: cobertura.xml
           fail_ci_if_error: false
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
+  sonar:
+    name: SonarQube Cloud
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [frontend, coverage, clippy-report]
+    permissions:
+      contents: read
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]')
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-cobertura
+          path: ${{ runner.temp }}/sonar-reports/coverage-cobertura
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: clippy-report
+          path: ${{ runner.temp }}/sonar-reports/clippy-report
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frontend-coverage
+          path: ${{ runner.temp }}/sonar-reports/frontend-coverage
+
+      - name: Copy validated reports into checkout
+        env:
+          REPORTS: ${{ runner.temp }}/sonar-reports
+        run: |
+          set -euo pipefail
+          copy_report() {
+            local src="$1"
+            local dst="$2"
+            [[ -f "$src" && ! -L "$src" ]] \
+              || { echo "::error::$src is missing or not a regular file"; exit 1; }
+            [[ ! -e "$dst" && ! -L "$dst" ]] \
+              || { echo "::error::$dst already exists in the checkout"; exit 1; }
+            mkdir -p -- "$(dirname "$dst")"
+            cp -- "$src" "$dst"
+          }
+          copy_report "$REPORTS/coverage-cobertura/cobertura.xml" "cobertura.xml"
+          copy_report "$REPORTS/clippy-report/clippy-report.json" "clippy-report.json"
+          copy_report "$REPORTS/frontend-coverage/lcov.info" "ui/coverage/lcov.info"
+
+      - name: SonarQube scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
+
   security:
     name: Audit sécurité
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       checks: write
       contents: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: rustsec/audit-check@v2.0.0
+      - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
