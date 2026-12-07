@@ -58,47 +58,44 @@ impl DocxReader {
                 Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e)) => {
                     let local_name = e.local_name();
                     match local_name.as_ref() {
-                        b"p" => {
+                        "p" => {
                             // Nouveau paragraphe : ajouter un saut de ligne
                             if !text.is_empty() && !text.ends_with('\n') {
                                 text.push('\n');
                             }
                             in_paragraph = true;
                         }
-                        b"t" if in_paragraph => {
+                        "t" if in_paragraph => {
                             in_text_element = true;
                         }
-                        b"tab" if in_paragraph => {
+                        "tab" if in_paragraph => {
                             text.push('\t');
                         }
-                        b"br" if in_paragraph => {
+                        "br" if in_paragraph => {
                             text.push('\n');
                         }
                         _ => {}
                     }
                 }
                 Ok(Event::Text(ref e)) if in_text_element => {
-                    let decoded = e.decode().map_err(|err| {
-                        InputError::ParseError(format!("Erreur decodage XML: {err}"))
-                    })?;
-                    text.push_str(&decoded);
+                    text.push_str(&e.xml10_content());
                 }
                 Ok(Event::GeneralRef(ref e)) if in_text_element => {
-                    let name: &[u8] = e.as_ref();
+                    let name: &str = e.as_ref();
                     match name {
-                        b"amp" => text.push('&'),
-                        b"lt" => text.push('<'),
-                        b"gt" => text.push('>'),
-                        b"apos" => text.push('\''),
-                        b"quot" => text.push('"'),
+                        "amp" => text.push('&'),
+                        "lt" => text.push('<'),
+                        "gt" => text.push('>'),
+                        "apos" => text.push('\''),
+                        "quot" => text.push('"'),
                         _ => {}
                     }
                 }
                 Ok(Event::End(ref e)) => {
                     let local_name = e.local_name();
                     match local_name.as_ref() {
-                        b"t" => in_text_element = false,
-                        b"p" => in_paragraph = false,
+                        "t" => in_text_element = false,
+                        "p" => in_paragraph = false,
                         _ => {}
                     }
                 }
